@@ -1,5 +1,52 @@
 # DPA3-MACEOFF-forwardhooker
 
+Train the **reliability classifier** or the **continuous error regressor** from
+this branch. Both accept `--embedding-dim N` to select the atomic embedding width
+with training-only PCA. The existing `--pca-dim N` spelling is an equivalent alias.
+Omit the option to use full-dimensional embeddings.
+
+See [DPA3 continuous error regression](DPA3_REGRESSION.md) for the regression
+targets, data format, cache and inference details.
+
+## Select the atomic embedding dimension
+
+| Training option (both scripts) | Input to the prediction network |
+|-------------------------------|---------------------------------|
+| Omit `--embedding-dim` | Full raw DPA3 embedding |
+| `--embedding-dim 8` | 8 PCA components per atom |
+| `--embedding-dim 16` | 16 PCA components per atom |
+| `--embedding-dim 32` | 32 PCA components per atom |
+| `--embedding-dim 64` | 64 PCA components per atom |
+
+Any positive integer up to the raw embedding width is supported. This controls
+the PCA input to the atom encoder; `atom_encoder_output_dim` controls the separate
+internal hidden width. Train a new model in a separate output directory for
+each dimension.
+
+```bash
+# Classifier using 32 components per atom
+python train_dpa3_multitask.py \
+  --model /path/to/DPA3-L6.pt --train-xyz /path/to/train.xyz \
+  --embedding-dim 32 --output-dir ./classifier_pca32 --device cuda
+
+# Regressor using 64 components per atom
+python train_dpa3_regression.py \
+  --model /path/to/DPA3-L6.pt --train-xyz /path/to/train.xyz \
+  --embedding-dim 64 --output-dir ./regressor_pca64 --device cuda
+```
+
+Both inference scripts restore the saved dimension, architecture and PCA basis
+from the checkpoint automatically. No dimension option is needed at inference;
+resume also restores the saved dimension when omitted. Changing the dimension
+while resuming is rejected.
+
+PCA is fitted on training atoms only. To give both models the same PCA coordinates,
+pass the same DPA3 training-only artifact with `--pca-model /path/to/pca.pt` and
+`--embedding-dim N`. Raw DPA3 caches stay full-dimensional. The classifier's
+numbered cache and the regressor's geometry-addressed cache use different formats;
+use separate cache directories. These entry points take XYZ structures and raw
+DPA3 embeddings, rather than preprojected `.npy` arrays.
+
 PROBE-style **multitask reliability classifier** on frozen
 **[DPA3-SPICE-MACE-OFF](https://www.aissquare.com/models/detail?pageType=models&name=DPA3-SPICE-MACE-OFF&id=388)**
 atomic embeddings (checkpoint **DPA3-L6**).
@@ -17,6 +64,8 @@ Same idea as PROBE-multitask + MACE-OFF23, but the backbone is **DPA3**
 | `predict_dpa3.py` | Single-point DPA3 energy/forces on a concatenated `.xyz` |
 | `train_dpa3_multitask.py` | Train PROBE heads (energy + Fa + Fs) on frozen DPA3 feats |
 | `infer_dpa3_multitask.py` | Test / metrics; optional embedding cache |
+| `train_dpa3_regression.py` | Train continuous energy and force error predictions |
+| `infer_dpa3_regression.py` | Export continuous predicted errors; references optional |
 
 Cache file (`{idx}.pt`) contents (full training mode):
 
@@ -276,7 +325,7 @@ reliability classifier using reduced atomic embeddings:
 ```bash
 python train_dpa3_multitask.py \
   --model /path/to/DPA3-L6.pt --train-xyz /path/to/train.xyz \
-  --pca-dim 32 --output-dir ./dpa3_classifier_pca32 \
+  --embedding-dim 32 --output-dir ./dpa3_classifier_pca32 \
   --cache-dir ./dpa3_classifier_train_cache --device cuda
 ```
 

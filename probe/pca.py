@@ -2,8 +2,41 @@
 
 Store PCA buffers in the model checkpoint; inference never refits PCA.
 """
+import argparse
+
 import torch
 from torch import nn
+
+
+def _positive_int(value):
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise argparse.ArgumentTypeError('must be a positive integer') from None
+    if number <= 0:
+        raise argparse.ArgumentTypeError('must be a positive integer')
+    return number
+
+
+def add_pca_arguments(parser):
+    """Use the same embedding dimension options for both training workflows."""
+    parser.add_argument(
+        '--embedding-dim', '--pca-dim', dest='pca_dim', type=_positive_int,
+        metavar='N',
+        help='Atomic embedding width after PCA (e.g. 8, 16, 32, 64); '
+             'omit to use the full raw embedding width. Must not exceed '
+             'the raw width. Resume restores the saved width if omitted.',
+    )
+    parser.add_argument(
+        '--pca-model',
+        help='Prefit torch/sklearn PCA artifact; requires --embedding-dim '
+             '(or --pca-dim). Use a basis fitted only on training data.',
+    )
+    parser.add_argument(
+        '--pca-max-atoms', type=_positive_int,
+        help='Maximum training atoms used to fit PCA; must exceed '
+             'the requested embedding dimension.',
+    )
 
 
 class PCAProjection(nn.Module):

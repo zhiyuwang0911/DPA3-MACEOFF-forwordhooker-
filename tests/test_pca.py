@@ -60,7 +60,7 @@ def test_invalid_pca_options():
 import pytest
 
 
-@pytest.mark.parametrize('dim', [None, 2])
+@pytest.mark.parametrize('dim', [None, 2, 8, 16, 32, 64])
 def test_dpa_classifier_train_resume_infer(monkeypatch, tmp_path, dim):
     import sys
     from types import SimpleNamespace
@@ -68,9 +68,10 @@ def test_dpa_classifier_train_resume_infer(monkeypatch, tmp_path, dim):
     import infer_dpa3_multitask as infer
     import probe.train as loops
     torch.manual_seed(7)
-    mask=torch.tensor([[True,True,False],[True,True,True]])
-    data=(torch.randn(2,3,4),mask,torch.tensor([.1,.2]),torch.tensor([.3,.25]),
-          torch.randn(2,3,3),torch.randn(2,3,3),mask.sum(1))
+    mask=torch.ones(2,40,dtype=torch.bool)
+    mask[0,-1]=False
+    data=(torch.randn(2,40,96),mask,torch.tensor([.1,.2]),torch.tensor([.3,.25]),
+          torch.randn(2,40,3),torch.randn(2,40,3),mask.sum(1))
     loader=[[{},{}]]
     ext=SimpleNamespace(feat_dim=None,close=lambda:None)
     monkeypatch.setattr(train,'load_dpa3',lambda *a,**k:ext)
@@ -91,14 +92,15 @@ def test_dpa_classifier_train_resume_infer(monkeypatch, tmp_path, dim):
                     mol_attention_heads=4,classifier_hidden=[8],
                     atom_force_head_hidden=[8],dropout=0.,high_conf_cutoffs=None).items():
         monkeypatch.setitem(train.CONFIG,k,v)
-    monkeypatch.setattr(sys,'argv',['train','--checkpoint-every','1']+(['--pca-dim',str(dim)] if dim else []))
+    dim_option='--pca-dim' if dim==2 else '--embedding-dim'
+    monkeypatch.setattr(sys,'argv',['train','--checkpoint-every','1']+([dim_option,str(dim)] if dim else []))
     train.main()
     last=out/'last_checkpoint.pt'
     before=torch.load(last,weights_only=False)
     for path in [list(out.glob('best_multitask_model_*.pt'))[0],out/'checkpoint_epoch_0001.pt']:
         ck=torch.load(path,weights_only=False)
-        assert ck['pca_dim']==dim and ck['original_dim']==4
-        assert ck['model_config']['backbone_dim']==(dim or 4)
+        assert ck['pca_dim']==dim and ck['original_dim']==96
+        assert ck['model_config']['backbone_dim']==(dim or 96)
     if dim is None:
         legacy={k:v for k,v in before.items() if k not in ('model_config','pca_dim','pca_info','original_dim','task')}
         torch.save(legacy,last)

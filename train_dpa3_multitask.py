@@ -23,7 +23,7 @@ import torch
 from tqdm.auto import tqdm
 
 from probe.model import MultitaskPROBEModel
-from probe.pca import ModelWithPCA, make_pca, restore_model
+from probe.pca import ModelWithPCA, add_pca_arguments, make_pca, restore_model
 from probe.backends.dpa3 import (
     load_dpa3,
     train_val_split_loader,
@@ -92,9 +92,7 @@ def parse_args():
     p.add_argument("--resume", nargs="?", const="AUTO", default=None)
     p.add_argument("--no-cache-dpa3", action="store_true")
     p.add_argument("--checkpoint-every", type=int, default=None)
-    p.add_argument('--pca-dim', type=int, help='Reduced atomic embedding dimension (8, 32, 64, etc.)')
-    p.add_argument('--pca-model', help='Prefit torch/sklearn PCA artifact; requires --pca-dim')
-    p.add_argument('--pca-max-atoms', type=int, help='Maximum training atoms for fitting PCA')
+    add_pca_arguments(p)
     return p.parse_args()
 
 
@@ -260,7 +258,9 @@ def main():
             model = ModelWithPCA(model, projection)
         model = model.to(device)
     n_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    print(f"Multitask PROBE parameters: {n_params:,} | backbone_dim={extractor.feat_dim}")
+    print(f"Multitask PROBE parameters: {n_params:,} | "
+          f"raw embedding width={extractor.feat_dim}; "
+          f"model input width={model_config['backbone_dim']}")
 
     history = run_multitask_training(
         model=model,
